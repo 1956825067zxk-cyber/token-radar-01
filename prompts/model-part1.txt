@@ -1,0 +1,38 @@
+You are writing lib/model.ts for a token launch radar (make.fun bounty token-radar-01, Node 22, TypeScript, standard library only).
+
+Context: the program reads a sealed DefiLlama snapshot (758 protocols, 10 fields each: slug, name, category|null, chains[], tvl_usd, change_7d|null, mcap_usd|null, listed_at|null, gecko_id|null, symbol|null; plus as_of, source, floor_usd=50000000, watchlist: 40 slugs). It ranks pre-token protocols by implied value and writes a board. This file is PART 1 of model.ts: types, snapshot parsing, the radar-2 valuation model with live-market calibration, board building. (Part 2, in a separate call, adds farm plans and the data.js serializer.)
+
+Requirements for THIS part (write only this part, complete and self-contained, no farm plans, no dataScript):
+
+- Export interfaces SnapshotProtocol, Snapshot exactly with the ten fields above.
+- Export interface ModelConstants { base_multiple, growth_weight, growth_floor, growth_cap, maturity_floor, maturity_range, maturity_days, unknown_age_days } and const MODEL = { base_multiple: 1, growth_weight: 0.5, growth_floor: -60, growth_cap: 120, maturity_floor: 0.6, maturity_range: 0.4, maturity_days: 1095, unknown_age_days: 365 }. (base_multiple is 1 because the category multiple now carries the scale; keep the field for the dashboard formula display.)
+- Export const MODEL_VERSION = 'radar-2'.
+- Export const EARLY_ROWS = 10000 (effectively no cap: the board carries EVERY rankable pre-token protocol, not just top-by-TVL).
+- Export const LIVE_ROWS = 24.
+- Export function ageDays(asOf, listedAt): whole days from listedAt to asOf, null when either is absent/unparseable, clamped at 0.
+- Export interface CalibrationRow { category: string; live_count: number; median_multiple: number | null; multiple: number } and function calibrate(snapshot): { global_median: number; rows: CalibrationRow[] }.
+  Calibration, computed ONLY from the snapshot's own live-token protocols (a protocol is live when NOT (mcap_usd===null && gecko_id===null && symbol===null)):
+  - For each live protocol with mcap_usd>0 and tvl_usd>0, ratio = mcap_usd / tvl_usd.
+  - global_median = median of all ratios; if there are none, 0.25.
+  - Per category: median of that category's ratios (median = middle value, or mean of two middles), live_count = how many ratios.
+  - multiple = clamp((live_count * median + 6 * global_median) / (live_count + 6), 0.08, 0.80); when live_count is 0, multiple = clamp(global_median, 0.08, 0.80). Round multiple to 4 decimals.
+  - rows sorted by category name ascending. Include every category that appears among live protocols with at least one ratio, plus every category that appears among pre-token protocols (with live_count 0 and median null when no live ratios exist).
+  - Deterministic: no randomness, no Date.now.
+- Export interface ImpliedBreakdown { implied: number; growth_pct: number; growth_mult: number; maturity_mult: number; breadth_mult: number; cat_multiple: number; age: number | null } and function impliedValue(protocol, asOf, calibration, model): ImpliedBreakdown.
+  - growth_pct = clamp(change_7d ?? 0, growth_floor, growth_cap); growth_mult = 1 + (growth_pct/100)*growth_weight.
+  - age = ageDays(asOf, listed_at); ageForModel = age ?? unknown_age_days; maturity_mult = maturity_floor + (min(max(ageForModel,0), maturity_days)/maturity_days)*maturity_range.
+  - breadth_mult = 1 + 0.01 * min(max(chains.length-1, 0), 10).
+  - cat_multiple = the calibration row for protocol.category (null category uses the row with category 'Other' if present, else clamp(global_median,0.08,0.80)).
+  - implied = max(1, round(tvl_usd * base_multiple * cat_multiple * growth_mult * maturity_mult * breadth_mult)). Round growth_mult/maturity_mult/breadth_mult/cat_multiple to 4 decimals in the breakdown.
+- Export const VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/; isPreToken(p): mcap_usd===null && gecko_id===null && symbol===null; isRankable(p): isPreToken(p) && category!=='CEX' && !VERSIONED.test(name).
+- Export interface BoardRow { rank, slug, name, category, chains, tvl_usd, change_7d, mcap_usd, listed_at, gecko_id, symbol, token_status: 'pre-token', age_days, implied_value_usd, model: { base_multiple, cat_multiple, growth_pct, growth_multiplier, maturity_multiplier, breadth_multiplier, age_days }, farm_steps: string[] }.
+  NOTE: farm_steps is filled by Part 2's farmSteps() — in THIS part, define the interface and a placeholder: buildBoard takes farmSteps as a parameter function (p, age) => string[].
+- Export interface LiveRow { slug, name, category, chains, tvl_usd, mcap_usd, change_7d } and function liveRows(snapshot): live protocols excluding CEX, sorted by mcap_usd desc (nulls last as 0) then tvl desc, top LIVE_ROWS.
+- Export function buildBoard(snapshot, farmSteps, model = MODEL): BoardRow[].
+  - Start with every watchlist slug found in the snapshot; then add EVERY rankable pre-token protocol below the floor (no TVL cap, no slice limit) not already chosen. (Watchlist rows are included even if not rankable by the helper, but in this snapshot all 40 are rankable.)
+  - Score each with impliedValue using calibrate(snapshot); sort by implied desc, tie-break slug asc; assign ranks 1..n.
+  - Each row's farm_steps = farmSteps(protocol, age).
+- Export class SnapshotError extends Error.
+- Export function parseSnapshot(text): Snapshot — strict validation (object, as_of YYYY-MM-DD, source string, floor_usd positive safe integer, protocols array, watchlist string array; each protocol has slug/name strings and finite tvl_usd; coerce category/chains/change_7d/mcap_usd/listed_at/gecko_id/symbol to the typed forms with null defaults). Throw SnapshotError with a clear message on bad input.
+- Export function boardIssue(board, snapshot): string | null — null when valid: every watchlist slug present; ranks exactly 1..n; implied non-increasing with rank order (board[i].implied <= board[i-1].implied); not all implied equal (when n>=2); every row farm_steps 3..12 strings of 20..600 chars; implied a positive safe integer.
+- Code style: plain TypeScript, no imports, no dependencies, JSDoc comments explaining the model in one or two lines each. No console output. No hardcoded protocol names anywhere.

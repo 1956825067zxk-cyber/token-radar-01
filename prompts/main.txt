@@ -1,0 +1,18 @@
+You are writing main.ts for a token launch radar (make.fun bounty token-radar-01, Node 22, TypeScript, standard library only).
+
+Context: lib/model.ts (same directory's lib/) exports parseSnapshot, buildRadar, boardIssue, dataScript. vendor/makefun-board.ts exports buildDossier(dir, caps). The program reads a sealed DefiLlama snapshot JSON and writes a graded output directory. Write the COMPLETE main.ts file, nothing else.
+
+Requirements:
+- Imports: copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync from 'node:fs'; join from 'node:path'; fileURLToPath from 'node:url'; { boardIssue, buildRadar, dataScript, parseSnapshot } from './lib/model.ts'; { buildDossier } from './vendor/makefun-board.ts'.
+- const here = fileURLToPath(new URL('.', import.meta.url)).
+- Constants: TEXT_MAX_BYTES = 65536; SCREENSHOT_CAPS = { max: 4, max_bytes: 524288 }; IMAGE_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.
+- Function arg(name, fallback): read `--name value` or `--name=value` from process.argv, else fallback.
+- inputArg = arg('input', '/input'); inputFile = inputArg ends with '.json' ? inputArg : join(inputArg, 'snapshot.json'). If the file does not exist, write `token radar: no snapshot at <file>: pass --input <snapshot.json|directory> or mount the sealed /input` to stderr and exit 2.
+- out = arg('output', process.env.MAKEFUN_OUTPUT_DIR ?? '/output').
+- snapshot = parseSnapshot(readFileSync(inputFile, 'utf8')); const { board, radar } = buildRadar(snapshot); const issue = boardIssue(board, snapshot); if issue !== null, write `token radar: the model wrote a board the gate refuses: ${issue}` to stderr and exit 1.
+- mkdirSync(out, { recursive: true }); write join(out,'board.json') as JSON.stringify({ rows: board }) + '\n'; write join(out,'data.js') as dataScript(radar).
+- Function copyFiles(from, to): string[] — if from does not exist return []; mkdirSync(to, {recursive:true}); for each name in readdirSync(from): skip names starting with '.'; only regular files (statSync().isFile()); copyFileSync to join(to, name); collect names; return them.
+- copyFiles(join(here,'dashboard'), join(out,'dashboard')); const shots = copyFiles(join(here,'screenshots'), join(out,'screenshots')); if shots.length < 3, stderr `token radar: screenshots/ holds ${shots.length} image(s): hand in 3, the board, a detail view and a filtered view` and exit 1. For each shot name, if !IMAGE_NAME.test(name), stderr `token radar: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters` and exit 1.
+- Last: writeFileSync(join(out,'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4194304 } })).
+- Print to stdout two lines: `token radar: ${protocols} protocols, ${watchlist} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.live_size} live set aside)` and `token radar: wrote ${board.json path}, ${data.js path}, ${dashboard dir} (3 files), ${screenshots dir} (${shots.length} images) and ${dossier.json path}`. Use snapshot.protocols.length and snapshot.watchlist.length.
+- Short header comment (3-5 lines) explaining what the program does. No other console output. No network, no randomness, no Date usage. Deterministic.

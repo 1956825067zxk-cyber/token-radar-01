@@ -1,0 +1,6 @@
+You are writing dashboard/index.html for a token launch radar (make.fun bounty token-radar-01). The dashboard is a static page: dashboard/index.html loads ../data.js (which sets window.RADAR) then dashboard/app.js, with dashboard/app.css for styling. No network, no framework, no external resources of any kind.
+
+Write the COMPLETE index.html file, nothing else. Requirements:
+- <!doctype html>, <html lang="en">, head with <meta charset="utf-8">, <meta name="viewport" content="width=device-width, initial-scale=1">, <title>Token Radar: pre-token protocols ranked by implied value</title>, <link rel="stylesheet" href="app.css">.
+- Body: <a class="skip" href="#board">Skip to the board</a>, <main id="board" tabindex="-1" aria-busy="true"></main>, <script src="../data.js"></script>, <script src="app.js"></script>.
+- No http:// or https:// string anywhere in the file. No inline styles, no inline scripts. Keep it minimal and exact.
